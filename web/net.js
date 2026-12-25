@@ -78,7 +78,9 @@ class Link {
     const pc = (this.pc = new RTCPeerConnection(ICE));
     pc.onicecandidate = (e) => e.candidate && this.signal('CANDIDATE', { candidate: e.candidate.toJSON() });
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.close();
+      // Browsers often give up before our own timer does. Never having opened means no way through.
+      if (pc.connectionState === 'failed') this.close(this.open ? 'closed' : 'no-route');
+      if (pc.connectionState === 'closed') this.close();
       clearTimeout(this.grace);
       if (pc.connectionState === 'disconnected') this.grace = setTimeout(() => this.close(), 4000);
     };
