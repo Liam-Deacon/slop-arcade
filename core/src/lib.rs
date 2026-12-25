@@ -122,7 +122,7 @@ pub extern "C" fn tick_demo(seed: u32) {
     en.demo.step([0; 4]);
     if en.demo.c.phase == sim::Phase::Podium {
         en.demo_seed = en.demo_seed.wrapping_add(1 + seed % 5);
-        en.demo = if en.demo_mode == sim::CUP { demo(en.demo_seed) } else { World::new(en.demo_seed, en.demo_mode, 15, 15) };
+        en.demo = if en.demo_mode >= sim::CUP { demo(en.demo_seed) } else { World::new(en.demo_seed, en.demo_mode, 15, 15) };
         skip_intro(&mut en.demo);
     }
 }
@@ -133,7 +133,7 @@ pub extern "C" fn demo_pick(mode: u32) {
     let en = e();
     en.demo_seed = en.demo_seed.wrapping_add(1);
     en.demo_mode = mode;
-    en.demo = if mode == sim::CUP { demo(en.demo_seed) } else { World::new(en.demo_seed, mode, 15, 15) };
+    en.demo = if mode >= sim::CUP { demo(en.demo_seed) } else { World::new(en.demo_seed, mode, 15, 15) };
     skip_intro(&mut en.demo);
 }
 
@@ -143,13 +143,26 @@ fn skip_intro(w: &mut World) {
     }
 }
 
+#[no_mangle]
+pub extern "C" fn game_count() -> u32 {
+    sim::GAMES as u32
+}
+/// Writes a game's name to the packet buffer and returns its length.
+#[no_mangle]
+pub extern "C" fn game_name(id: u32) -> u32 {
+    let en = e();
+    en.pkt.clear();
+    en.pkt.extend(sim::INFO[id as usize % sim::GAMES].name.bytes());
+    en.pkt.len() as u32
+}
+
 /// Draws a mid-match still of a game into the screen buffer, for the picker tiles.
 #[no_mangle]
 pub extern "C" fn thumb(mode: u32) {
     let en = e();
     let mut w = World::new(4 + mode, mode, 15, 15);
-    let play = [900, 150, 80, 420, 330, 300][mode as usize % sim::GAMES];
-    for _ in 0..sim::TITLE_T + 110 + play {
+    skip_intro(&mut w);
+    for _ in 0..sim::INFO[mode as usize % sim::GAMES].thumb {
         w.step([0; 4]);
     }
     en.view.bare = true;

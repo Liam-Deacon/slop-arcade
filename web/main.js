@@ -4,8 +4,7 @@ import { makeInput } from './input.js';
 import { hostRoom, joinRoom, cleanCode, CODE_LEN } from './net.js';
 
 const $ = (id) => document.getElementById(id);
-const CUP = 100;
-const GAMES = ['Hog Wash', 'Pigtails', 'Sumo Swine', 'Ham Grenade', 'Prompt Invaders', 'Pork Pong'];
+const CUP = 100, MEGA = 101, LUCKY = 102;
 const TEAM = ['--pink', '--green', '--blue', '--orange'];
 const BOT_NAMES = ['GPTEASE', 'LARDBOT', 'CLIPPIG', 'SNOUT9K', 'HAMLLM', 'OINKNET', 'BACONAI', 'PORKBOT'];
 const FIRST = ['GREASY', 'SOGGY', 'RANCID', 'CRUSTY', 'MUDDY', 'LUMPY', 'GASSY', 'SLOPPY'];
@@ -31,6 +30,13 @@ function blit(canvas, ptr, w, h) {
   const data = new ImageData(new Uint8ClampedArray(core.memory.buffer, ptr, w * h * 4).slice(), w, h);
   canvas.getContext('2d').putImageData(data, 0, 0);
 }
+/** The cabinet list lives in core/src/sim.rs. The page only asks for it. */
+const GAMES = Array.from({ length: core.game_count() }, (_, id) => {
+  const n = core.game_name(id);
+  const raw = new TextDecoder().decode(mem(core.pkt_ptr(), n)).toLowerCase();
+  return raw.replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase());
+});
+$('tag').textContent = `${GAMES.length} terrible games. One to four pigs. Nothing to install.`;
 function setName(slot, name) {
   const b = new TextEncoder().encode(name).slice(0, 8);
   mem(core.io_ptr(), 8).set(b);
@@ -189,21 +195,24 @@ const seatEls = [0, 1, 2, 3].map((s) => {
   return li;
 });
 
-const tiles = [CUP, 0, 1, 2, 3, 4, 5].map((mode) => {
+const MODES = {
+  [CUP]: ['Slop Cup', 'Six random games'],
+  [LUCKY]: ['Pot Luck', 'One random game'],
+  [MEGA]: ['Whole Hog', `All ${GAMES.length}, bring snacks`],
+};
+const tiles = [CUP, LUCKY, MEGA, ...GAMES.keys()].map((mode) => {
   const b = document.createElement('button');
-  b.className = mode === CUP ? 'game cup' : 'game';
+  const special = MODES[mode];
+  b.className = special ? 'game cup' : 'game';
   b.setAttribute('role', 'radio');
   const label = document.createElement('span');
-  label.textContent = mode === CUP ? 'Slop Cup' : GAMES[mode];
-  if (mode === CUP) {
+  label.textContent = special ? special[0] : GAMES[mode];
+  if (special) {
     const s = document.createElement('small');
-    s.textContent = 'All six, one champion';
+    s.textContent = special[1];
     b.append(label, s);
   } else {
-    const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
-    core.thumb(mode);
-    blit(c, core.screen_ptr(), 320, 180);
-    b.append(c, label);
+    b.append(Object.assign(document.createElement('canvas'), { width: 320, height: 180 }), label);
   }
   b.onclick = () => {
     if (S.role === 'guest') return;
@@ -212,9 +221,16 @@ const tiles = [CUP, 0, 1, 2, 3, 4, 5].map((mode) => {
     sync();
   };
   b.dataset.mode = mode;
-  $('games').append(b);
+  $(special ? 'modes' : 'games').append(b);
   return b;
 });
+/** Tile pictures are real matches played out by bots, so draw them one at a time between frames. */
+(function snap(mode) {
+  if (mode === GAMES.length) return;
+  core.thumb(mode);
+  blit($('games').children[mode].firstChild, core.screen_ptr(), 320, 180);
+  setTimeout(snap, 0, mode + 1);
+})(0);
 
 for (const n of [1, 2, 3, 4]) {
   const b = document.createElement('button');
@@ -258,6 +274,7 @@ function sync() {
   if (S.role === 'host') tellAll(state);
 }
 
+let shownPick;
 function drawLobby(L) {
   document.body.classList.toggle('sofa', S.role === 'sofa');
   document.body.classList.toggle('guest', S.role === 'guest');
@@ -273,9 +290,14 @@ function drawLobby(L) {
     li.children[2].textContent = bits.filter(Boolean).join(', ');
   });
   for (const t of tiles) t.setAttribute('aria-checked', Number(t.dataset.mode) === L.pick);
+  if (L.pick !== shownPick) {
+    // Keep the host's choice in view on everyone else's screen.
+    shownPick = L.pick;
+    if (S.role === 'guest') $('games').children[L.pick]?.scrollIntoView({ block: 'nearest' });
+  }
   [...$('sofa').children].forEach((b, i) => b.setAttribute('aria-checked', i + 1 === S.sofa));
   $('sofaHint').textContent = SOFA_HINT[S.sofa - 1];
-  $('pickTitle').textContent = S.role === 'guest' ? 'The host picks the cabinet' : 'Pick a cabinet';
+  $('pickTitle').textContent = S.role === 'guest' ? 'The host picks the cabinet' : `Pick one of ${GAMES.length} cabinets`;
   if (S.role === 'guest') say('lobbyStatus', L.playing ? "Match in progress. You're in the next one." : 'Waiting for the host to start...');
 }
 

@@ -1,6 +1,6 @@
 //! Plays whole matches headlessly, including over a horrible simulated network.
 use slop_core::session::{Session, Setup};
-use slop_core::sim::{Phase, World, CUP, GAMES, INFO};
+use slop_core::sim::{Phase, World, CUP, GAMES, INFO, LUCKY, MEGA};
 use slop_core::util::Rng;
 
 fn play(seed: u32, mode: u32, active: u8) -> World {
@@ -79,6 +79,9 @@ fn online(seed: u32, mode: u32, loss: u32, lag: (u32, u32), quit: Option<(usize,
     let mut pads = Rng::new(seed ^ 99);
     let mut due = [0f32; 4];
     let mut buf = vec![];
+    // Average drift per peer once pacing has had ten seconds to settle. One frame's reading
+    // is mostly network jitter.
+    let (mut drift, mut n) = ([0f32; 4], 0f32);
     for now in 0..60 * 60 * 25 {
         let gone = |p: usize| quit.is_some_and(|(q, t)| q == p && now >= t);
         if let Some((q, t)) = quit {
@@ -114,7 +117,12 @@ fn online(seed: u32, mode: u32, loss: u32, lag: (u32, u32), quit: Option<(usize,
                 net.send(now, p, t, &buf);
             }
         }
+        if now > 600 {
+            n += 1.0;
+            (0..4).for_each(|p| drift[p] += (s[p].drift - drift[p]) / n);
+        }
         if (0..4).all(|p| gone(p) || s[p].finished()) {
+            assert!((0..4).all(|p| gone(p) || drift[p].abs() < 2.0), "clients failed to pace themselves to the host: {drift:?}");
             return s;
         }
     }
@@ -132,8 +140,7 @@ fn peers_agree_on_a_bad_network() {
             assert_eq!(p.world.c.place, s[0].world.c.place);
         }
         assert!(s.iter().any(|p| p.rollbacks > 50), "the test never exercised rollback");
-        assert!(s.iter().all(|p| p.drift.abs() < 3.0), "clients failed to pace themselves to the host");
-        println!("{:16} rollbacks {:?} deepest {:?} drift {:?}", INFO[g as usize].name, s.iter().map(|p| p.rollbacks).collect::<Vec<_>>(), s.iter().map(|p| p.deepest).collect::<Vec<_>>(), s.iter().map(|p| p.drift).collect::<Vec<_>>());
+        println!("{:16} rollbacks {:?} deepest {:?}", INFO[g as usize].name, s.iter().map(|p| p.rollbacks).collect::<Vec<_>>(), s.iter().map(|p| p.deepest).collect::<Vec<_>>());
     }
 }
 
@@ -188,4 +195,44 @@ fn junk_packets_are_ignored() {
     }
     let mut out = vec![];
     s.packet(1, &mut out);
+}
+
+#[test]
+fn modes_deal_the_right_games() {
+    let names = |mode: u32, seed: u32| {
+        let mut w = World::new(seed, mode, 15, 15);
+        let mut seen = vec![w.game_id()];
+        while w.c.phase != Phase::Done {
+            w.step([0; 4]);
+            if *seen.last().unwrap() != w.game_id() {
+                seen.push(w.game_id());
+            }
+        }
+        seen
+    };
+    let distinct = |v: &[u8]| v.iter().collect::<std::collections::HashSet<_>>().len();
+    let cup = names(CUP, 3);
+    assert_eq!((cup.len(), distinct(&cup)), (6, 6));
+    assert_eq!(distinct(&names(MEGA, 3)), GAMES);
+    let lucky: Vec<u8> = (0..60).map(|s| World::new(s, LUCKY, 15, 15).game_id()).collect();
+    assert!(distinct(&lucky) > GAMES / 2, "pot luck keeps dealing the same few games");
+}
+
+#[test]
+fn nobody_can_stall_a_game() {
+    // Two humans who wandered off, then four leaning on the buttons at random.
+    for g in 0..GAMES as u32 {
+        for (active, mash) in [(0b11u8, false), (0b1111, true)] {
+            let mut w = World::new(70 + g, g, active, 0);
+            let mut pads = Rng::new(g);
+            let mut keys = [0u8; 4];
+            while w.c.phase != Phase::Done {
+                if mash && pads.below(6) == 0 {
+                    keys[pads.below(4) as usize] = (pads.next() & 31) as u8;
+                }
+                w.step(keys);
+                assert!(w.c.frame < 60 * 60 * 6, "{} never ends (mash: {mash})", INFO[g as usize].name);
+            }
+        }
+    }
 }

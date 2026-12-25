@@ -62,7 +62,7 @@ input::placeholder { color: #5f4a74; }
 .hint { color: var(--dim); font-size: 21px; }
 .keys { text-align: center; text-shadow: 0 2px 0 var(--ink); }
 
-.lobby { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 26px; width: min(960px, 100%); }
+.lobby { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 26px; width: min(1180px, 100%); }
 .lobby section { display: grid; gap: 12px; align-content: start; }
 .roomcode { display: block; font-size: 76px; line-height: .9; letter-spacing: .08em; color: var(--green); text-shadow: 0 4px 0 var(--green-d); margin: 4px 0 14px; user-select: all; }
 #codeBox .btn { width: 100%; }
@@ -83,17 +83,23 @@ input::placeholder { color: #5f4a74; }
 .seats .oinking canvas { animation: oink .4s steps(4); }
 @keyframes oink { 30% { transform: translateY(-8px) rotate(-12deg); } 65% { transform: translateY(-4px) rotate(12deg); } }
 
-.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.picker, .modes { display: grid; gap: 12px; min-width: 0; }
+.modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.games {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 10px; align-content: start;
+  /* Fades out at the bottom so it is clear there are more to scroll to. */
+  max-height: max(230px, calc(100vh - 362px)); overflow-y: auto; mask-image: linear-gradient(#000 calc(100% - 36px), #0003); padding: 5px 8px 10px 5px; margin: -5px; scrollbar-color: var(--pink) var(--ink);
+}
 .game { border: 0; padding: 0; background: var(--ink); cursor: pointer; text-align: left; display: grid; position: relative; box-shadow: 0 5px 0 var(--ink); }
 .game canvas { width: 100%; aspect-ratio: 16/9; display: block; filter: brightness(.72); }
-.game span { padding: 4px 8px 5px; font-size: 25px; }
+.game span { padding: 2px 6px 4px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game:hover canvas { filter: none; }
 .game[aria-checked=true] { box-shadow: 0 0 0 4px var(--gold), 0 9px 0 var(--ink); z-index: 1; }
 .game[aria-checked=true] canvas { filter: none; }
 .game[aria-checked=true] span { background: var(--gold); color: var(--ink); }
-.game.cup { grid-column: 1 / -1; background: var(--pink-d); grid-template-columns: auto 1fr; align-items: baseline; padding: 6px 10px 8px; }
-.game.cup span { padding: 0; font-size: 34px; }
-.game.cup small { justify-self: end; font-size: 22px; color: #ffd3e4; }
+.game.cup { background: var(--pink-d); padding: 5px 10px 7px; }
+.game.cup span { padding: 0; font-size: 30px; line-height: 1; }
+.game.cup small { font-size: 20px; color: #ffd3e4; }
 .game.cup[aria-checked=true], .game.cup[aria-checked=true] span { background: var(--pink); color: var(--ink); }
 .game.cup[aria-checked=true] small { color: var(--ink); }
 .guest .game, .guest .check { pointer-events: none; }
@@ -140,7 +146,12 @@ input::placeholder { color: #5f4a74; }
 }
 @media (max-width: 820px) {
   .lobby { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 14px; }
-  .games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .games { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; max-height: none; overflow: visible; mask-image: none; }
+  .modes { gap: 8px; }
+  .game span { font-size: 17px; padding: 1px 4px 3px; }
+  .game.cup { padding: 4px 6px 6px; }
+  .game.cup span { font-size: 24px; }
+  .game.cup small { font-size: 16px; line-height: 1; }
   .seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .seats li { grid-template-columns: 32px 1fr; gap: 6px; }
   .seats canvas { width: 32px; height: 32px; }
