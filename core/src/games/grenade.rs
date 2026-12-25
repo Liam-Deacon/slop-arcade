@@ -89,7 +89,7 @@ const STEP: [(i32, i32, u8); 4] = [(0, -1, UP), (1, 0, RIGHT), (0, 1, DOWN), (-1
 
 fn hop(i: usize, dx: i32, dy: i32) -> Option<usize> {
     let (x, y) = ((i % GW) as i32 + dx, (i / GW) as i32 + dy);
-    (x >= 0 && y >= 0 && x < GW as i32 && y < GH as i32).then_some(y as usize * GW + x as usize)
+    (x >= 0 && y >= 0 && x < GW as i32 && y < GH as i32).then(|| y as usize * GW + x as usize)
 }
 
 impl Grenade {

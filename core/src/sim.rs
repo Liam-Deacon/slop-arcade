@@ -1,5 +1,4 @@
 //! The deterministic world: match flow, scoring, effects, and dispatch to games.
-use crate::games::{grenade::Grenade, invaders::Invaders, pong::Pong, sumo::Sumo, tails::Tails, wash::Wash};
 use crate::gfx::*;
 use crate::util::{Digest, Rng};
 
@@ -11,8 +10,13 @@ pub const FIRE: u8 = 16;
 /// Set on a slot's input when the host has handed that pig to the computer.
 pub const BOT: u8 = 128;
 
-pub const GAMES: usize = 6;
+/// Six random games.
 pub const CUP: u32 = 100;
+/// Every game there is.
+pub const MEGA: u32 = 101;
+/// One game, chosen by the seed.
+pub const LUCKY: u32 = 102;
+const CUP_LEGS: usize = 6;
 
 /// Sound effects are a bitmask per frame so rollback can replay without repeats.
 pub mod snd {
@@ -45,6 +49,8 @@ pub struct In {
     pub dy: i32,
     pub fire: bool,
     pub hit: bool,
+    /// Buttons that went down this frame.
+    pub tap: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -91,6 +97,11 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    /// Slots in play. Holds no borrow, so the loop body can still use the context.
+    pub fn seats(&self) -> std::iter::Filter<std::ops::Range<usize>, impl FnMut(&usize) -> bool> {
+        let a = self.active;
+        (0..4).filter(move |p: &usize| a >> *p & 1 == 1)
+    }
     pub fn on(&self, p: usize) -> bool {
         self.active >> p & 1 == 1
     }
@@ -125,55 +136,63 @@ impl Ctx {
     }
 }
 
-#[derive(Clone)]
-pub enum Game {
-    Wash(Wash),
-    Tails(Tails),
-    Sumo(Sumo),
-    Grenade(Grenade),
-    Invaders(Invaders),
-    Pong(Pong),
-}
-
-macro_rules! each {
-    ($g:expr, $v:ident => $e:expr) => {
-        match $g {
-            Game::Wash($v) => $e,
-            Game::Tails($v) => $e,
-            Game::Sumo($v) => $e,
-            Game::Grenade($v) => $e,
-            Game::Invaders($v) => $e,
-            Game::Pong($v) => $e,
-        }
-    };
-}
-
 pub struct Info {
     pub name: &'static str,
     pub how: &'static str,
     pub key: &'static str,
     pub joke: &'static str,
     pub rounds: u8,
+    /// Frames of play before the picker tile's snapshot is taken.
+    pub thumb: u32,
 }
 
-pub const INFO: [Info; GAMES] = [
-    Info { name: "HOG WASH", how: "PAINT THE FLOOR. MOST MESS WINS.", key: "FIRE = THROW SLOP", joke: "HAND-CRAFTED BY MACHINES", rounds: 1 },
-    Info { name: "PIGTAILS", how: "DON'T HIT A TAIL. LAST PIG WINS.", key: "FIRE = HOP OVER", joke: "INSPIRED BY EVERYTHING", rounds: 3 },
-    Info { name: "SUMO SWINE", how: "SHOVE THEM OFF THE PLATE.", key: "FIRE = BELLY CHARGE", joke: "NOW WITH REAL WEIGHTS", rounds: 4 },
-    Info { name: "HAM GRENADE", how: "BLOW UP CRATES. AND FRIENDS.", key: "FIRE = DROP A HAM", joke: "MAY CONTAIN 6 FINGERS", rounds: 2 },
-    Info { name: "PROMPT INVADERS", how: "SHOOT THE SLOP. TOP SCORE WINS.", key: "HOLD FIRE = SHOOT", joke: "AS A LARGE PIG MODEL...", rounds: 1 },
-    Info { name: "PORK PONG", how: "GUARD YOUR WALL. 4 LIVES EACH.", key: "FIRE = SMASH HIT", joke: "4K ULTRA TRENDING RETRO", rounds: 1 },
-];
+/// The whole cabinet list lives here. Each line is a module in games/, its struct,
+/// and the title card. Order is the id used over the wire and in the picker.
+macro_rules! cabinets {
+    ($($m:ident $t:ident $rounds:literal $thumb:literal $name:literal $how:literal $key:literal $joke:literal)*) => {
+        #[derive(Clone)]
+        // Snapshots clone in place, so variants stay inline rather than boxed.
+        #[allow(clippy::large_enum_variant)]
+        pub enum Game { $($t(crate::games::$m::$t)),* }
+        pub const INFO: &[Info] = &[$(Info { name: $name, how: $how, key: $key, joke: $joke, rounds: $rounds, thumb: $thumb }),*];
+        pub const GAMES: usize = INFO.len();
+        fn make(id: u8, c: &mut Ctx) -> Game {
+            let makers: [fn(&mut Ctx) -> Game; GAMES] = [$(|c| Game::$t(crate::games::$m::$t::new(c))),*];
+            makers[id as usize % GAMES](c)
+        }
+        macro_rules! each {
+            ($g:expr, $v:ident => $e:expr) => { match $g { $(Game::$t($v) => $e),* } };
+        }
+    };
+}
 
-fn make(id: u8, c: &mut Ctx) -> Game {
-    match id {
-        0 => Game::Wash(Wash::new(c)),
-        1 => Game::Tails(Tails::new(c)),
-        2 => Game::Sumo(Sumo::new(c)),
-        3 => Game::Grenade(Grenade::new(c)),
-        4 => Game::Invaders(Invaders::new(c)),
-        _ => Game::Pong(Pong::new(c)),
-    }
+cabinets! {
+    wash Wash 1 900 "HOG WASH" "PAINT THE FLOOR. MOST MESS WINS." "FIRE = THROW SLOP" "HAND-CRAFTED BY MACHINES"
+    tails Tails 3 150 "PIGTAILS" "DON'T HIT A TAIL. LAST PIG WINS." "FIRE = HOP OVER" "INSPIRED BY EVERYTHING"
+    sumo Sumo 4 80 "SUMO SWINE" "SHOVE THEM OFF THE PLATE." "FIRE = BELLY CHARGE" "NOW WITH REAL WEIGHTS"
+    grenade Grenade 2 420 "HAM GRENADE" "BLOW UP CRATES. AND FRIENDS." "FIRE = DROP A HAM" "MAY CONTAIN 6 FINGERS"
+    invaders Invaders 1 330 "PROMPT INVADERS" "SHOOT THE SLOP. TOP SCORE WINS." "HOLD FIRE = SHOOT" "AS A LARGE PIG MODEL..."
+    pong Pong 1 300 "PORK PONG" "GUARD YOUR WALL. 4 LIVES EACH." "FIRE = SMASH HIT" "4K ULTRA TRENDING RETRO"
+    crumble Crumble 3 420 "CRUMBLE" "THE FLOOR IS LEAVING. DON'T STOP." "FIRE = HOP A GAP" "TEMPORARILY LOAD-BEARING"
+    roast Roast 3 200 "SPIT ROAST" "JUMP THE SPINNING SPIT." "FIRE = JUMP" "SLOW COOKED, BADLY"
+    disco Disco 2 250 "DISCO SWINEFERNO" "STAND ON THE CALLED COLOUR." "FIRE = HIP BUMP" "CERTIFIED 100% VIBES"
+    spam Spam 3 500 "SPAM FILTER" "DODGE THE JUNK MAIL." "FIRE = BARREL ROLL" "YOU HAVE WON A PRIZE"
+    flappy Flappy 3 260 "PIGS MIGHT FLY" "MIND THE GAPS. LAST PIG WINS." "FIRE = FLAP" "PROBABILITY: LOW"
+    trot Trot 3 260 "HOT TROTTERS" "JUMP THE CRATES. DUCK THE PIPES." "FIRE = JUMP  DOWN = DUCK" "FRESH FROM THE TREADMILL"
+    racer Racer 1 420 "SLOP GRAND PRIX" "THREE LAPS. NO MANNERS." "FIRE = BOOST (3)" "FORMULA: UNKNOWN"
+    tanks Tanks 3 300 "TANKS FOR NOTHING" "SHELLS BOUNCE. LAST PIG WINS." "FIRE = SHOOT" "YOU'RE WELCOME"
+    hamst Hamst 1 500 "HAMSTEROIDS" "SHOOT HAMS. SHOOT EACH OTHER." "FIRE = SHOOT" "IN SPACE, NO ONE CAN OINK"
+    joust Joust 1 400 "HOG JOUST" "LAND ON HEADS FROM ABOVE." "FIRE = FLAP" "EMOTIONAL SUPPORT LANCE"
+    ball Ball 1 300 "HOG BALL" "TWO TEAMS. ONE BALL. NO RULES." "FIRE = KICK" "THE BEAUTIFUL GAME, UGLY"
+    fling Fling 3 200 "SWINE FLUNG" "GRAB A BALL. HIT A PIG." "FIRE = THROW" "CONTAGIOUS FUN"
+    spot Spot 1 500 "HOG THE SPOT" "NEAREST THE MIDDLE SCORES." "FIRE = BELLY CHARGE" "PRIME REAL ESTATE"
+    snake Snake 1 900 "SAUSAGE LINKS" "EAT. GROW. DON'T CRASH." "HOLD FIRE = TURBO" "KNOWN ISSUE: KEEPS GROWING"
+    cross Cross 1 400 "WHY DID THE PIG" "CROSS THE ROAD. THEN DO IT AGAIN." "FIRE = SPRINT" "TO TRAIN THE MODEL"
+    catch Catch 1 500 "TROUGH LUCK" "CATCH LUNCH. NOT ANVILS." "FIRE = DASH" "GLUTEN: PROBABLY"
+    whack Whack 1 400 "WHACK-A-BOT" "BONK THE BOTS. NOT THE BOMBS." "FIRE = BONK" "HUMAN IN THE LOOP"
+    farmer Farmer 2 260 "FARMER'S LOOKING" "RUN. FREEZE WHEN HE TURNS." "HOLD FIRE = SPRINT" "NOTHING TO SEE HERE"
+    draw Draw 1 200 "QUICK DRAW" "WAIT FOR 'OINK'. THEN FIRE FIRST." "FIRE = DRAW" "LATENCY IS A STATE OF MIND"
+    keys Keys 1 400 "HOT KEYS" "TYPE THE ARROWS. DON'T FUMBLE." "ARROWS ONLY" "PROMPT ENGINEERING, FINALLY"
 }
 
 #[derive(Clone)]
@@ -216,14 +235,14 @@ impl World {
             parts: [Part { x: 0.0, y: 0.0, vx: 0.0, vy: 0.0, life: 0, size: 0, col: 0 }; PARTS],
             part_i: 0,
         };
-        let mut order = [0, 1, 2, 3, 4, 5];
-        let legs = if mode == CUP {
+        let mut order: [u8; GAMES] = std::array::from_fn(|i| i as u8);
+        let legs = if mode == CUP || mode == MEGA {
             for i in (1..GAMES).rev() {
                 order.swap(i, c.rng.below(i as u32 + 1) as usize);
             }
-            GAMES as u8
+            if mode == MEGA { GAMES as u8 } else { CUP_LEGS as u8 }
         } else {
-            order[0] = (mode as usize % GAMES) as u8;
+            order[0] = if mode == LUCKY { c.rng.below(GAMES as u32) as u8 } else { (mode as usize % GAMES) as u8 };
             1
         };
         let id = order[0];
@@ -231,6 +250,10 @@ impl World {
         World { c, game, id, order, leg: 0, legs, bots }
     }
 
+    /// The game on screen now.
+    pub fn game_id(&self) -> u8 {
+        self.id
+    }
     pub fn is_cup(&self) -> bool {
         self.legs > 1
     }
@@ -280,6 +303,7 @@ impl World {
                         dy: bit(DOWN) - bit(UP),
                         fire: b & FIRE != 0,
                         hit: b & FIRE != 0 && c.prev[p] & FIRE == 0,
+                        tap: b & !c.prev[p],
                     };
                     c.prev[p] = b;
                 }
@@ -381,13 +405,13 @@ impl World {
             Phase::Title => {
                 g.dim(HUD, H);
                 let slide = (24 - c.t as i32).max(0) * 14;
-                let k = if info.name.len() > 11 { 3 } else { 4 };
+                let k = if info.name.len() > 16 { 2 } else if info.name.len() > 11 { 3 } else { 4 };
                 g.title(160 - slide, 40, info.name, SLOP, k);
                 g.title(160 + slide, 82, info.how, CREAM, 1);
                 g.title(160 - slide, 97, info.key, GOLD, 1);
                 g.title(160 + slide, 124, info.joke, GREY, 1);
                 if self.is_cup() {
-                    let s = format!("SLOP CUP  GAME {} OF {}", self.leg + 1, self.legs);
+                    let s = format!("{}  GAME {} OF {}", if self.legs as usize == GAMES { "WHOLE HOG" } else { "SLOP CUP" }, self.leg + 1, self.legs);
                     g.title(160, 22, &s, TEAM[0].1, 1);
                 }
                 let pct = (c.t * 100 / TITLE_T) as i32;
@@ -506,7 +530,7 @@ impl World {
         let head = if tie { "IT'S A DRAW".into() } else { format!("{} WINS", v.names[top]) };
         g.title(160, 12, &head, TEAM[top].1, 3);
         let sub = if fin {
-            "SLOP CUP CHAMPION".to_string()
+            format!("{} CHAMPION", if self.legs as usize == GAMES { "WHOLE HOG" } else { "SLOP CUP" })
         } else if self.is_cup() {
             let l: Vec<String> = who.iter().map(|&p| format!("{} {}", v.names[p], c.cup[p])).collect();
             format!("CUP: {}", l.join("  "))
