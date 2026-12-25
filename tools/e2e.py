@@ -165,8 +165,30 @@ async def hidden(b):
     return ps, f"guest advanced {z - a} frames in 5s with the host hidden"
 
 
+async def blocked(b):
+    """Two networks that cannot reach each other: the joiner is told that, not just "did not work"."""
+    ps = await pigs(b, 2, "WALL")
+    for x in ps:
+        # Point every address at a reserved one that never answers. The browser tries them all and
+        # reports failure itself, which is what happened on a real network with UDP blocked.
+        await x.p.evaluate("""() => {
+            const P = RTCPeerConnection.prototype, add = P.addIceCandidate;
+            P.addIceCandidate = function (c) {
+                const f = c.candidate.split(' ');
+                f[4] = '192.0.2.1';
+                return add.call(this, { ...c, candidate: f.join(' ') });
+            };
+        }""")
+    code = await ps[0].host()
+    await ps[1].join(code, by_link=False)
+    await ps[1].p.wait_for_function("document.querySelector('#status').classList.contains('bad')", timeout=45000)
+    msg = await ps[1].text("#status")
+    assert "networks won't connect" in msg, msg
+    return ps, "a blocked player is told why"
+
+
 async def main():
-    todo = {"full": full_match, "leavers": leavers, "doors": doors, "hidden": hidden}
+    todo = {"full": full_match, "leavers": leavers, "doors": doors, "hidden": hidden, "blocked": blocked}
     pick = sys.argv[2:] or list(todo)
     async with async_playwright() as p:
         bs = [await p.chromium.launch(channel=os.environ.get("PW_CHANNEL", "chrome"), args=["--mute-audio"]) for _ in pick]
