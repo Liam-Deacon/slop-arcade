@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>SLOP ARCADE</title>
+<meta name="description" content="Six terrible party games for one to four pigs. Share a code, play in the browser.">
+<meta name="theme-color" content="#170B1F">
+<meta property="og:title" content="SLOP ARCADE">
+<meta property="og:description" content="Six terrible party games for one to four pigs. Tap to join the room.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23b02e6c' d='M1 1h2v3H1zM9 1h2v3H9z'/%3E%3Cpath fill='%23ff6fae' d='M1 3h10v7H1zM2 10h8v1H2z'/%3E%3Cpath fill='%23241030' d='M2 5h2v2H2zM8 5h2v2H8z'/%3E%3Cpath fill='%23ffd9ea' d='M3 7h6v3H3z'/%3E%3Cpath fill='%23241030' d='M4 8h1v1H4zM7 8h1v1H7z'/%3E%3C/svg%3E">
+<link rel="preload" href="jersey10.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="boot">
+<canvas id="screen" width="320" height="180" aria-label="Game screen"></canvas>
+
+<main id="menu" class="view">
+  <h1><canvas id="logo" width="182" height="92" role="img" aria-label="Slop Arcade"></canvas></h1>
+  <p class="tag">Six terrible games. One to four pigs. Nothing to install.</p>
+  <div class="card stack">
+    <label class="field"><span>Your pig's name</span>
+      <input id="name" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <form id="joinForm" class="stack">
+      <label class="field"><span>Got a code?</span>
+        <span class="row"><input id="code" class="code" placeholder="?????" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+        <button class="btn blue" type="submit">Join</button></span></label>
+    </form>
+    <button id="host" class="btn green big">Host a room</button>
+    <button id="local" class="btn plain">Play on this screen</button>
+    <p id="status" class="status" role="status"></p>
+  </div>
+</main>
+
+<main id="lobby" class="view">
+  <div class="card lobby">
+    <section class="side">
+      <div id="codeBox">
+        <h2>Room code</h2>
+        <output id="roomCode" class="roomcode"></output>
+        <div class="row">
+          <button id="share" class="btn pink">Copy invite link</button>
+        </div>
+      </div>
+      <div id="sofaBox">
+        <h2>Pigs on this sofa</h2>
+        <div id="sofa" class="seg" role="radiogroup" aria-label="Players on this screen"></div>
+        <p id="sofaHint" class="hint"></p>
+      </div>
+      <h2>The pen</h2>
+      <ul id="seats" class="seats"></ul>
+      <button id="oink" class="btn plain small">Oink at everyone</button>
+    </section>
+    <section class="main">
+      <h2 id="pickTitle">Pick a cabinet</h2>
+      <div id="games" class="games" role="radiogroup" aria-labelledby="pickTitle"></div>
+      <label class="check"><input id="fill" type="checkbox" checked><span>Fill empty spots with bots</span></label>
+      <button id="start" class="btn green big">Start</button>
+      <p id="lobbyStatus" class="status" role="status"></p>
+    </section>
+  </div>
+  <p class="hint keys">Move with arrows or WASD, fire with space or enter. Gamepads and touch work too.</p>
+</main>
+
+<div id="pad" aria-hidden="true"><div id="stick"><i></i></div><button id="fire" tabindex="-1">FIRE</button></div>
+<div id="toast" role="status"></div>
+<nav id="tools">
+  <button id="mute" class="tool" title="Sound"></button>
+  <button id="crt" class="tool" title="CRT effect"></button>
+  <button id="full" class="tool" title="Full screen">Full screen</button>
+  <button id="leave" class="tool">Leave</button>
+</nav>
+<noscript>SLOP ARCADE needs JavaScript and WebAssembly.</noscript>
+<script type="module" src="main.js"></script>
+</body>
+</html>
