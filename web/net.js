@@ -6,8 +6,9 @@ export const CODE_LEN = 5;
 const PREFIX = 'slop-arcade-1-';
 const MAX_PLAYERS = 4;
 
-// STUN only: enough for most home and mobile networks. Pairs behind two strict NATs
-// also need a TURN relay, which has to be paid for by someone. Add one here if you have it.
+// STUN only: enough when both routers keep one outside port per socket. One player behind a
+// symmetric NAT, or with UDP blocked, is enough to need a TURN relay, which someone has to
+// run or pay for. Add one here if you have it.
 const ICE = {
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
 };
