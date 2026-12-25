@@ -59,9 +59,10 @@ Online play is peer to peer over WebRTC with rollback netcode:
 
 - Room codes go through the free public [PeerJS](https://peerjs.com) broker, which introduces
   the browsers and then steps out of the way. If it is down, hosting and joining are too.
-- There is no relay server. If two players are both behind strict networks (some offices
-  and mobile carriers) they may not be able to connect. A TURN server can be added at the
-  top of `web/net.js`.
+- There is no relay server, so a player on a strict network (some offices and mobile
+  carriers) may not be able to join, even when the host's network is an ordinary one. They
+  are told so after about 15 seconds. The usual cause is a "symmetric" NAT or blocked UDP.
+  Another Wi-Fi often fixes it. A TURN server can be added at the top of `web/net.js`.
 - Peer to peer means players in a room can see each other's IP address. Play with friends.
 - If the host leaves, the room closes.
 
